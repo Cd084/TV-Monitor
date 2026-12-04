@@ -29,6 +29,8 @@ Metadata provided by [TheTVDB](https://thetvdb.com). Please consider adding miss
 
 The show is matched by the `{tvdb-…}` id in the folder name. Episodes come from the `SxxEyy` in each file name. It also understands `S01E01E02`, `S01E01-E02`, `S01E01-03`, `1x01`, and air-date names like `2024.05.01`. If the same show is on several drives, the folders are merged.
 
+A folder without a `{tvdb-…}` id can't be checked. If it looks like a show (it has `Season N` folders or episode-named files inside), it's listed on the **Shows** page under **Needs attention** instead of being skipped silently. A mistyped tag like `(tvdb-123}` or `[tvdb-123}` gets a suggested corrected name, and an `{imdb-…}` tag is pointed out. The id is on the show's TheTVDB page. Rename the folder and the next scan picks it up. To stop seeing a folder that isn't on TheTVDB, **Dismiss** it; dismissed folders can be restored.
+
 ## Install (systemd)
 
 Get the code onto the server, then run the installer:
@@ -69,6 +71,17 @@ Edit the volume lines in `docker-compose.yml` and run `docker compose up -d`. Th
 - **Episode order**: aired order by default, or DVD/absolute/etc.
 - **Schedule**: once a day at a set time (default 03:00), every N hours, or off. **Run scan now** works on every page.
 - **Cache**: TheTVDB data is reused for 12 hours by default, so a re-scan after adding files is quick.
+
+## Issues bar
+
+When something needs your attention, a bar at the top of every page says how many issues there are, with a link to where each one is fixed:
+
+- folders without a TheTVDB id (see [Folder layout](#folder-layout-it-expects));
+- shows that couldn't be checked, usually because TheTVDB no longer knows the id in the folder name (merged or removed). Correct the id, or tick **Ignore** for that show;
+- scan locations that are unavailable;
+- a last scan that failed (hover the link to see why).
+
+The bar disappears once there's nothing left to fix.
 
 ## Main screen
 
