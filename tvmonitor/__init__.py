@@ -7,7 +7,7 @@ from flask import Flask
 from .db import Database
 from .scheduler import Scheduler
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 
 def create_app(data_dir=None, start_scheduler=True):
