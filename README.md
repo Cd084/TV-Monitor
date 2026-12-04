@@ -68,6 +68,7 @@ sudo bash deploy/install.sh --user plex
 
 - Use the same `--user` as the first install. The installer doesn't remember it, and without it the service switches to a new `tvmonitor` user that may not be able to read your media.
 - `--port` and `--open-firewall` aren't needed again. Your port, login, data and ticks are all kept.
+- If `git pull` says *not a git repository*, the folder was copied rather than cloned. Move it aside (`mv tvmonitor tvmonitor.old`), clone again, and run the installer from the new folder. Your data lives in `/var/lib/tvmonitor`, not in that folder, so nothing is lost.
 - To check the version, run `git log --oneline -1` after the pull, or look at the number in the web UI footer.
 
 **Login:** by default the web UI has no password. To require one, uncomment `TVMONITOR_USER` / `TVMONITOR_PASSWORD` in `/etc/tvmonitor/tvmonitor.env`, then run `systemctl restart tvmonitor`.
