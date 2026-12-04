@@ -135,6 +135,18 @@
     });
   }
 
+  // ---- unmatched folders (shows page) ------------------------------------
+  document.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button.dismiss, button.restore");
+    if (!btn) return;
+    const row = btn.closest("[data-name]");
+    btn.disabled = true;
+    try {
+      await api("POST", "/api/unmatched/dismiss", { name: row.dataset.name, dismissed: btn.classList.contains("dismiss") });
+      location.reload();
+    } catch (e) { btn.disabled = false; toast(e.message); }
+  });
+
   // ---- settings page ------------------------------------------------------
   const pathsTable = $("#paths-table");
   if (pathsTable) {

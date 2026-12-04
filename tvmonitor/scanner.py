@@ -22,6 +22,14 @@ TAIL_RE = re.compile(
 XFORMAT_RE = re.compile(r"(?<![a-z0-9])(\d{1,2})x(\d{2,3})(?![0-9a-z])", re.I)
 # Daily shows named by air date: 2024-05-01 / 2024.05.01
 DATE_RE = re.compile(r"(?<!\d)((?:19|20)\d{2})[ ._-](\d{2})[ ._-](\d{2})(?!\d)")
+# Folders that mark a show folder: "Season 1", "Series 02", "Specials"...
+SEASON_DIR_RE = re.compile(
+    r"^(?:season|series|staffel|saison|temporada|s)[ ._-]*\d{1,4}$|^specials$", re.I
+)
+# Near-misses of {tvdb-123}: (tvdb-123}, [tvdbid 123], {tvdb=123}...
+LOOSE_TVDB_RE = re.compile(r"[\[({]\s*(?:the)?tvdb(?:id)?\s*[-_=: ]\s*(\d+)\s*[\])}]", re.I)
+OTHER_ID_RE = re.compile(r"[\[({]\s*(imdb|tmdb|tvmaze)(?:id)?\s*[-_=: ]\s*(?:tt)?\d+\s*[\])}]", re.I)
+OTHER_ID_LABELS = {"imdb": "an IMDb", "tmdb": "a TMDB", "tvmaze": "a TVmaze"}
 
 SKIP_DIRS = {
     "$recycle.bin", "system volume information", "lost+found", "@eadir",
@@ -84,11 +92,58 @@ def display_name(folder_name):
 
 # -- disk ---------------------------------------------------------------------
 
-def find_show_folders(root, depth=1):
+def _is_episode_file(name, extensions):
+    if os.path.splitext(name)[1].lower().lstrip(".") not in extensions:
+        return False
+    return bool(parse_episodes(name) or parse_air_date(name))
+
+
+def looks_like_show(path, extensions, deep=False):
+    """True if a folder holds season folders or episode files.
+
+    With deep=True, episode files one level down count too (odd season names).
+    Movie and other folders don't qualify, so they are never reported.
+    """
+    try:
+        entries = list(os.scandir(path))
+    except OSError:
+        return False
+    subdirs = []
+    for e in entries:
+        try:
+            if e.is_dir():
+                if SEASON_DIR_RE.match(e.name):
+                    return True
+                if e.name.lower() not in SKIP_DIRS and not e.name.startswith("."):
+                    subdirs.append(e.path)
+            elif _is_episode_file(e.name, extensions):
+                return True
+        except OSError:
+            continue
+    return deep and any(looks_like_show(p, extensions) for p in subdirs)
+
+
+def describe_unmatched(name):
+    """(problem, suggested folder name or "") for a folder without a usable tag."""
+    m = LOOSE_TVDB_RE.search(name)
+    if m:
+        fixed = f"{name[:m.start()]}{{tvdb-{m.group(1)}}}{name[m.end():]}"
+        return "TheTVDB tag is mistyped", fixed
+    m = OTHER_ID_RE.search(name)
+    if m:
+        return f"Has {OTHER_ID_LABELS[m.group(1).lower()]} tag; a {{tvdb-…}} ID is needed", ""
+    return "No {tvdb-…} ID in the folder name", ""
+
+
+def find_show_folders(root, depth=1, unmatched=None, extensions=None):
     """Find 'Show Name {tvdb-123}' folders in root, or one level below it.
 
     The extra level means a drive root (containing a TVShows folder) works as
     well as the TVShows folder itself. Raises OSError if root is unreadable.
+
+    If an `unmatched` list is passed, folders that look like shows (season
+    folders or episode files inside) but have no {tvdb-…} tag are appended to
+    it as (path, name) - otherwise they would be skipped without a word.
     """
     found = []
     for entry in sorted(os.scandir(root), key=lambda e: e.name.lower()):
@@ -100,9 +155,13 @@ def find_show_folders(root, depth=1):
         m = SHOW_RE.search(entry.name)
         if m:
             found.append((int(m.group(1)), entry.path, entry.name))
-        elif depth > 0 and entry.name.lower() not in SKIP_DIRS and not entry.name.startswith("."):
+        elif entry.name.lower() in SKIP_DIRS or entry.name.startswith("."):
+            continue
+        elif unmatched is not None and looks_like_show(entry.path, extensions or set(), deep=depth == 0):
+            unmatched.append((entry.path, entry.name))
+        elif depth > 0:
             try:
-                found.extend(find_show_folders(entry.path, depth - 1))
+                found.extend(find_show_folders(entry.path, depth - 1, unmatched, extensions))
             except OSError:
                 pass
     return found
@@ -229,6 +288,22 @@ def _save_missing(conn, tvdb_id, missing):
     )
 
 
+def _save_unmatched(conn, unmatched):
+    """Replace the unmatched-folder list; unmatched is {name: [paths]}."""
+    first_seen = {r["name"]: r["first_detected"]
+                  for r in conn.execute("SELECT name, first_detected FROM unmatched_folders")}
+    conn.execute("DELETE FROM unmatched_folders")
+    stamp = now_iso()
+    rows = []
+    for name, folders in unmatched.items():
+        problem, suggestion = describe_unmatched(name)
+        rows.append((name, json.dumps(folders), problem, suggestion, first_seen.get(name, stamp)))
+    conn.executemany(
+        "INSERT INTO unmatched_folders(name, folders, problem, suggestion, first_detected) "
+        "VALUES(?, ?, ?, ?, ?)", rows,
+    )
+
+
 def _scan(db, trigger, client_factory):
     settings = db.get_settings()
     started = now_iso()
@@ -257,12 +332,16 @@ def _scan(db, trigger, client_factory):
         language = settings["language"].strip()
 
         # A show may be spread across several drives in the pool: merge by id.
-        shows = {}
+        shows, unmatched = {}, {}
         for p in paths:
             try:
-                for tvdb_id, folder, name in find_show_folders(p["path"]):
+                found_unmatched = []
+                for tvdb_id, folder, name in find_show_folders(p["path"], unmatched=found_unmatched,
+                                                                extensions=extensions):
                     info = shows.setdefault(tvdb_id, {"folder_name": name, "folders": []})
                     info["folders"].append(folder)
+                for folder, name in found_unmatched:
+                    unmatched.setdefault(name, []).append(folder)
             except OSError as e:
                 warnings.append(f"Scan location unavailable: {p['path']} ({e.strerror or e})")
 
@@ -313,10 +392,17 @@ def _scan(db, trigger, client_factory):
             conn.execute(
                 f"DELETE FROM missing_episodes WHERE tvdb_id NOT IN ({marks})", seen
             )
+            _save_unmatched(conn, unmatched)
+            unmatched_open = conn.execute(
+                "SELECT COUNT(*) FROM unmatched_folders u WHERE NOT EXISTS "
+                "(SELECT 1 FROM dismissed_folders d WHERE d.name = u.name)"
+            ).fetchone()[0]
 
         parts = [f"Checked {scanned} of {len(shows)} shows, {total_missing} missing episodes."]
         if errors:
             parts.append(f"{errors} show(s) failed - see the Shows page.")
+        if unmatched_open:
+            parts.append(f"{unmatched_open} folder(s) skipped for lack of a TheTVDB ID - see the Shows page.")
         parts.extend(warnings)
         message = " ".join(parts)
         status = "warning" if errors or warnings else "ok"

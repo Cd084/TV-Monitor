@@ -6,6 +6,64 @@
   Every <code>{tvdb-…}</code> folder found in your scan locations. Leave <b>Start season</b> blank to use the
   default (season {{ default_min_season }}). Changes apply from the next scan.
 </p>
+{% if unmatched or dismissed or error_shows %}
+<section class="card attention">
+  <h2>Needs attention</h2>
+  {% if unmatched %}
+  <h3 id="unmatched">Folders without a TheTVDB ID ({{ unmatched|length }})</h3>
+  <p class="muted">These look like show folders but are <b>not being checked</b>, because the folder name has no
+    <code>{tvdb-ID}</code> tag. Rename them (the ID is on the show's TheTVDB page), or dismiss any that aren't on TheTVDB.</p>
+  <div class="table-wrap">
+  <table class="grid" id="unmatched-table">
+    <thead><tr><th>Folder</th><th>Problem</th><th>Found</th><th></th></tr></thead>
+    <tbody>
+    {% for u in unmatched %}
+      <tr data-name="{{ u.name }}">
+        <td><span class="mono">{{ u.name }}</span>
+          <div class="sub" title="{{ u.folders|join('
+') }}">{{ u.folders|join(', ') }}</div></td>
+        <td>{{ u.problem }}{% if u.suggestion %}<div class="sub">Rename to <span class="mono">{{ u.suggestion }}</span></div>{% endif %}</td>
+        <td class="muted nowrap">{{ u.first_detected|when }}</td>
+        <td class="right"><button type="button" class="btn dismiss">Dismiss</button></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+  {% if error_shows %}
+  <h3 id="errors">Shows that could not be checked ({{ error_shows|length }})</h3>
+  <p class="muted">"Not found" usually means the ID in the folder name was merged or removed on TheTVDB: look the show
+    up and correct the ID. Tick <b>Ignore</b> in the table below to silence one.</p>
+  <div class="table-wrap">
+  <table class="grid">
+    <thead><tr><th>Show</th><th>TVDB ID</th><th>Error</th></tr></thead>
+    <tbody>
+    {% for s in error_shows %}
+      <tr>
+        <td>{{ s.display }}<div class="sub" title="{{ s.folders|join('
+') }}">{{ s.folders|join(', ') }}</div></td>
+        <td class="mono">{{ s.tvdb_id }}</td>
+        <td class="error-text">{{ s.last_error }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+  {% if dismissed %}
+  <details class="dismissed">
+    <summary class="muted">{{ dismissed|length }} dismissed folder{{ 's' if dismissed|length != 1 }}</summary>
+    <ul id="dismissed-list">
+    {% for u in dismissed %}
+      <li data-name="{{ u.name }}"><span class="mono">{{ u.name }}</span>
+        <button type="button" class="btn restore">Restore</button></li>
+    {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
+{% endif %}
 {% if not shows %}
   <div class="empty"><p>No shows yet. Add scan locations in <a href="{{ url_for('web.settings') }}">Settings</a> and run a scan.</p></div>
 {% else %}

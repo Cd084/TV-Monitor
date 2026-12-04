@@ -36,6 +36,11 @@ nav a:hover { background: var(--surface-2); text-decoration: none; }
 nav a.active { background: var(--surface-2); font-weight: 600; }
 .scanbox { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 13px; }
 
+.issuebar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 24px;
+  background: var(--warn-bg); color: var(--warn); border-bottom: 1px solid var(--border); font-size: 13px; }
+.issuebar a { color: inherit; text-decoration: underline; }
+.issuebar .sep { opacity: .6; }
+
 main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
 .footer { max-width: 1200px; margin: 0 auto; padding: 0 16px 24px; color: var(--muted); font-size: 12px; text-align: center; }
 
@@ -97,6 +102,16 @@ table.grid { width: 100%; border-collapse: collapse; }
 .add-path { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .add-path input { flex: 1; min-width: 220px; }
 
+.attention h3 { font-size: 14px; margin: 18px 0 4px; scroll-margin-top: 70px; }
+.attention h2 + h3 { margin-top: 4px; }
+.attention .table-wrap { border-radius: 8px; }
+.attention .btn { padding: 3px 10px; font-size: 13px; }
+.dismissed { margin-top: 14px; }
+.dismissed summary { cursor: pointer; }
+.dismissed ul { list-style: none; padding: 0; margin: 8px 0 0; }
+.dismissed li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0;
+  border-bottom: 1px solid var(--border); }
+
 .pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); white-space: nowrap; }
 .pill.ok { background: var(--ok-bg); color: var(--ok); }
 .pill.warn { background: var(--warn-bg); color: var(--warn); }
@@ -118,6 +133,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 
 @media (max-width: 700px) {
   .topbar { gap: 10px; padding: 10px 16px; }
+  .issuebar { padding: 8px 16px; }
   .scanbox { margin-left: 0; width: 100%; justify-content: space-between; }
   .form-grid { grid-template-columns: 1fr; gap: 6px; }
   .form-grid .muted { display: block; margin: 4px 0 0; }

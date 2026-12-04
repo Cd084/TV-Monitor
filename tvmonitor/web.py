@@ -69,6 +69,27 @@ def series_url(tvdb_id, slug):
     return f"https://thetvdb.com/dereferrer/series/{tvdb_id}"
 
 
+@bp.app_context_processor
+def inject_issues():
+    """Problems to show in the bar at the top of every page."""
+    c = db().issue_counts()
+    shows_url = url_for("web.shows")
+    items = []
+    if c["scan_failed"]:
+        items.append({"count": 1, "label": "last scan failed", "href": url_for("web.settings") + "#recent-scans",
+                      "title": c["scan_failed"]})
+    if c["offline"]:
+        items.append({"count": c["offline"], "label": "scan location" + ("s" if c["offline"] != 1 else "")
+                      + " unavailable", "href": url_for("web.settings"), "title": ""})
+    if c["unmatched"]:
+        items.append({"count": c["unmatched"], "label": "folder" + ("s" if c["unmatched"] != 1 else "")
+                      + " without a TheTVDB ID", "href": shows_url + "#unmatched", "title": ""})
+    if c["errors"]:
+        items.append({"count": c["errors"], "label": "show" + ("s" if c["errors"] != 1 else "")
+                      + " that could not be checked", "href": shows_url + "#errors", "title": ""})
+    return {"issues": items, "issue_total": sum(i["count"] for i in items)}
+
+
 # -- pages --------------------------------------------------------------------
 
 @bp.route("/")
@@ -103,8 +124,18 @@ def shows():
     for r in rows:
         r["folders"] = json.loads(r["folders"] or "[]")
         r["display"] = r["name"] or scanner.display_name(r["folder_name"] or "")
+    unmatched = db().unmatched_folders()
+    for u in unmatched:
+        u["folders"] = json.loads(u["folders"] or "[]")
+    errors = db().error_shows()
+    for e in errors:
+        e["folders"] = json.loads(e["folders"] or "[]")
+        e["display"] = e["name"] or scanner.display_name(e["folder_name"] or "")
     return render_template("shows.html", active="shows", shows=rows,
-                           default_min_season=db().get_settings()["min_season"])
+                           default_min_season=db().get_settings()["min_season"],
+                           unmatched=[u for u in unmatched if not u["dismissed_at"]],
+                           dismissed=[u for u in unmatched if u["dismissed_at"]],
+                           error_shows=errors)
 
 
 @bp.route("/settings", methods=["GET", "POST"])
@@ -162,6 +193,21 @@ def flag_episode(episode_id):
         else:
             conn.execute("DELETE FROM retrieval_flags WHERE episode_id = ?", (episode_id,))
     return jsonify(ok=True, flagged=flagged)
+
+
+@bp.route("/api/unmatched/dismiss", methods=["POST"])
+def dismiss_unmatched():
+    body = request.get_json(silent=True) or {}
+    name = (body.get("name") or "").strip()
+    if not name:
+        return jsonify(ok=False, error="Folder name missing."), 400
+    with db().tx() as conn:
+        if body.get("dismissed", True):
+            conn.execute("INSERT OR IGNORE INTO dismissed_folders(name, dismissed_at) VALUES(?, ?)",
+                         (name, now_iso()))
+        else:
+            conn.execute("DELETE FROM dismissed_folders WHERE name = ?", (name,))
+    return jsonify(ok=True)
 
 
 @bp.route("/api/scan/run", methods=["POST"])

@@ -73,6 +73,19 @@ CREATE TABLE IF NOT EXISTS tvdb_cache (
     episodes_json TEXT NOT NULL,
     PRIMARY KEY (series_id, season_type, language)
 );
+-- Folders that look like shows but have no {tvdb-...} tag, so are never checked.
+CREATE TABLE IF NOT EXISTS unmatched_folders (
+    name           TEXT PRIMARY KEY,
+    folders        TEXT,
+    problem        TEXT,
+    suggestion     TEXT,
+    first_detected TEXT
+);
+-- Unmatched folders the user has chosen not to be told about (by folder name).
+CREATE TABLE IF NOT EXISTS dismissed_folders (
+    name         TEXT PRIMARY KEY,
+    dismissed_at TEXT
+);
 CREATE TABLE IF NOT EXISTS scan_runs (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     started_at    TEXT,
@@ -154,6 +167,35 @@ class Database:
         if enabled_only:
             sql += " WHERE enabled = 1"
         return self.query(sql + " ORDER BY path COLLATE NOCASE")
+
+    # -- things needing attention -----------------------------------------
+
+    def unmatched_folders(self):
+        return self.query(
+            "SELECT u.*, d.dismissed_at FROM unmatched_folders u "
+            "LEFT JOIN dismissed_folders d ON d.name = u.name ORDER BY u.name COLLATE NOCASE"
+        )
+
+    def error_shows(self):
+        return self.query(
+            "SELECT * FROM shows WHERE present = 1 AND ignored = 0 "
+            "AND COALESCE(last_error, '') != '' ORDER BY COALESCE(name, folder_name) COLLATE NOCASE"
+        )
+
+    def issue_counts(self):
+        """Counts for the notification bar shown on every page."""
+        unmatched = self.query_one(
+            "SELECT COUNT(*) AS n FROM unmatched_folders u WHERE NOT EXISTS "
+            "(SELECT 1 FROM dismissed_folders d WHERE d.name = u.name)"
+        )["n"]
+        errors = self.query_one(
+            "SELECT COUNT(*) AS n FROM shows WHERE present = 1 AND ignored = 0 "
+            "AND COALESCE(last_error, '') != ''"
+        )["n"]
+        offline = sum(1 for p in self.scan_paths(enabled_only=True) if not os.path.isdir(p["path"]))
+        run = self.last_run()
+        failed = run["message"] if run and run["status"] == "failed" else None
+        return {"unmatched": unmatched, "errors": errors, "offline": offline, "scan_failed": failed}
 
     # -- scan runs ----------------------------------------------------------
 

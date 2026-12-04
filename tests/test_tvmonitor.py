@@ -92,9 +92,16 @@ class ScanTests(unittest.TestCase):
             (os.path.join(d2, "TVShows"), "Alpha {tvdb-111}", "Season 2", "Alpha S02E01E02.mkv"),
             (d1, "Beta {tvdb-222}", "Season 2", "Beta S02E03.mp4"),
             (d1, "Beta {tvdb-222}", "Season 2", "Beta S02E01.nfo"),  # not a video
+            # Look like shows but have no usable tag: reported, never checked.
+            (d1, "Gamma", "Season 1", "Gamma S01E01.mkv"),
+            (d1, "Delta (tvdb-333}", "", "Delta S01E01.mkv"),
+            (os.path.join(d2, "TVShows"), "Epsilon {imdb-444}", "Season 1", "x.mkv"),
+            # Not shows: a movie folder under the drive root, and an empty extras folder.
+            (os.path.join(d2, "Movies"), "Film (2020)", "", "Film (2020).mkv"),
+            (d1, "Artwork", "", "poster.jpg"),
         ]
         for base, show, season, fn in files:
-            folder = os.path.join(base, show, season)
+            folder = os.path.join(base, show, season) if season else os.path.join(base, show)
             os.makedirs(folder, exist_ok=True)
             open(os.path.join(folder, fn), "w").close()
         self.app = create_app(os.path.join(root, "data"), start_scheduler=False)
@@ -141,6 +148,44 @@ class ScanTests(unittest.TestCase):
         self.assertIn(f'data-id="{ep}" class="queued"', page)
         for url in ("/shows", "/settings", "/api/scan/status", "/api/browse?path=" + self.tmp.name):
             self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_unmatched_folders(self):
+        scanner.run_scan(self.db, "test", FakeClient)
+        rows = {r["name"]: r for r in self.db.unmatched_folders()}
+        self.assertEqual(set(rows), {"Gamma", "Delta (tvdb-333}", "Epsilon {imdb-444}"})
+        self.assertEqual(rows["Delta (tvdb-333}"]["suggestion"], "Delta {tvdb-333}")
+        self.assertIn("IMDb", rows["Epsilon {imdb-444}"]["problem"])
+        self.assertIn("3 folder(s) skipped", self.db.last_run()["message"])
+        self.assertEqual(self.db.issue_counts()["unmatched"], 3)
+
+        page = self.client.get("/").get_data(as_text=True)  # bar on every page
+        self.assertIn('class="issuebar"', page)
+        self.assertIn("3 folders without a TheTVDB ID", page)
+        self.assertIn("1 scan location unavailable", page)
+        self.assertIn("Delta {tvdb-333}", self.client.get("/shows").get_data(as_text=True))
+
+        # Dismissed folders stop counting, survive a rescan, and can be restored.
+        self.client.post("/api/unmatched/dismiss", json={"name": "Gamma"})
+        scanner.run_scan(self.db, "test", FakeClient)
+        self.assertEqual(self.db.issue_counts()["unmatched"], 2)
+        self.client.post("/api/unmatched/dismiss", json={"name": "Gamma", "dismissed": False})
+        self.assertEqual(self.db.issue_counts()["unmatched"], 3)
+
+        # Renaming the folder fixes it: it becomes a show and drops off the list.
+        root = os.path.join(self.tmp.name, "disk1", "TVShows")
+        os.rename(os.path.join(root, "Gamma"), os.path.join(root, "Gamma {tvdb-555}"))
+        scanner.run_scan(self.db, "test", FakeClient)
+        self.assertNotIn("Gamma", {r["name"] for r in self.db.unmatched_folders()})
+        self.assertIsNotNone(self.db.query_one("SELECT * FROM shows WHERE tvdb_id = 555"))
+
+    def test_show_errors_counted(self):
+        scanner.run_scan(self.db, "test", FakeClient)
+        with self.db.tx() as conn:
+            conn.execute("UPDATE shows SET last_error = 'Not found on TheTVDB' WHERE tvdb_id = 222")
+        self.assertEqual(self.db.issue_counts()["errors"], 1)
+        self.assertIn("1 show that could not be checked", self.client.get("/settings").get_data(as_text=True))
+        self.client.patch("/api/shows/222", json={"ignored": True})
+        self.assertEqual(self.db.issue_counts()["errors"], 0)
 
     def test_bad_key_aborts(self):
         self.db.set_settings({"tvdb_api_key": "bad"})

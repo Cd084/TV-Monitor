@@ -19,6 +19,12 @@
     <button id="run-now" class="btn primary" type="button">Run scan now</button>
   </div>
 </header>
+{% if issues %}
+<div class="issuebar" role="status">
+  <strong>⚠ {{ issue_total }} issue{{ 's' if issue_total != 1 }} need{{ 's' if issue_total == 1 }} attention:</strong>
+  {% for i in issues %}<a href="{{ i.href }}"{% if i.title %} title="{{ i.title }}"{% endif %}>{{ i.count }} {{ i.label }}</a>{% if not loop.last %}<span class="sep">·</span>{% endif %}{% endfor %}
+</div>
+{% endif %}
 <main>
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% for cat, msg in messages %}<div class="banner {{ cat }}">{{ msg }}</div>{% endfor %}
