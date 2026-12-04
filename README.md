@@ -54,7 +54,21 @@ Then open `http://<server>:9494`, go to **Settings**, add your scan locations, e
 | Host/port/login | `/etc/tvmonitor/tvmonitor.env` |
 | Logs | `journalctl -u tvmonitor -f` |
 
-To upgrade, run `git pull` in that folder, then `sudo bash deploy/install.sh` again. Your data and config are kept. To remove it, run `sudo bash deploy/uninstall.sh` (add `--purge` to delete the data too).
+To remove it, run `sudo bash deploy/uninstall.sh` (add `--purge` to delete the data too).
+
+## Upgrade (systemd)
+
+Update the copy you installed from, rather than cloning again. A second `git clone` into the same place fails with *destination path already exists*. The installer then runs from your old copy and reinstalls the old version.
+
+```bash
+cd tvmonitor             # the folder you cloned into the first time
+git pull
+sudo bash deploy/install.sh --user plex
+```
+
+- Use the same `--user` as the first install. The installer doesn't remember it, and without it the service switches to a new `tvmonitor` user that may not be able to read your media.
+- `--port` and `--open-firewall` aren't needed again. Your port, login, data and ticks are all kept.
+- To check the version, run `git log --oneline -1` after the pull, or look at the number in the web UI footer.
 
 **Login:** by default the web UI has no password. To require one, uncomment `TVMONITOR_USER` / `TVMONITOR_PASSWORD` in `/etc/tvmonitor/tvmonitor.env`, then run `systemctl restart tvmonitor`.
 
