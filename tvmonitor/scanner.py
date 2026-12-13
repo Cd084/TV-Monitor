@@ -418,6 +418,10 @@ def _scan(db, trigger, client_factory):
                 "missing_found = ?, errors = ?, message = ? WHERE id = ?",
                 (now_iso(), status, scanned, total_missing, errors, message, run_id),
             )
+        try:
+            db.record_stats()
+        except Exception:
+            log.exception("Could not record daily stats")
         progress.update(running=False, show="")
         log.info("Scan finished (%s): %s", status, message)
     return status

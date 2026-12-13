@@ -104,8 +104,10 @@ def index():
     for e in episodes:
         e["show_name"] = e["show_name"] or scanner.display_name(e["folder_name"])
     settings = db().get_settings()
+    db().record_stats()
     return render_template(
         "index.html",
+        history=db().stats_history(30),
         active="missing",
         episodes=episodes,
         queued=sum(1 for e in episodes if e["flagged_at"]),
@@ -192,6 +194,7 @@ def flag_episode(episode_id):
                          (episode_id, now_iso()))
         else:
             conn.execute("DELETE FROM retrieval_flags WHERE episode_id = ?", (episode_id,))
+    db().record_stats()
     return jsonify(ok=True, flagged=flagged)
 
 

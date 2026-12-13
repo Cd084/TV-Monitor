@@ -146,8 +146,26 @@ class ScanTests(unittest.TestCase):
         page = self.client.get("/").get_data(as_text=True)
         self.assertIn("Show 222", page)
         self.assertIn(f'data-id="{ep}" class="queued"', page)
+        self.assertEqual(page.count('class="spark"'), 3)
+        self.assertIn("favicon.svg", page)
         for url in ("/shows", "/settings", "/api/scan/status", "/api/browse?path=" + self.tmp.name):
             self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_stats_history(self):
+        from datetime import date, timedelta
+        old = (date.today() - timedelta(days=40)).isoformat()
+        mid = (date.today() - timedelta(days=5)).isoformat()
+        with self.db.tx() as conn:
+            conn.execute("INSERT INTO scan_runs(started_at, status) VALUES('x', 'ok')")
+            conn.execute("INSERT INTO daily_stats VALUES(?, 9, 1, 2)", (old,))
+            conn.execute("INSERT INTO daily_stats VALUES(?, 7, 3, 2)", (mid,))
+        self.db.record_stats()  # today: nothing missing yet
+        h = self.db.stats_history(30)
+        self.assertEqual(len(h), 30)
+        self.assertEqual(h[0]["missing"], 9)  # carried forward from before the window
+        self.assertEqual(h[-6]["missing"], 7)
+        self.assertEqual(h[-2]["queued"], 3)
+        self.assertEqual(h[-1]["missing"], 0)
 
     def test_unmatched_folders(self):
         scanner.run_scan(self.db, "test", FakeClient)

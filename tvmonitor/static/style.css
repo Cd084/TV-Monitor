@@ -65,9 +65,14 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); c
 .banner.warning { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
 .banner.failed, .banner.error { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
 
-.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 20px; }
 .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px;
-  display: flex; flex-direction: column; color: var(--muted); }
+  display: flex; align-items: center; gap: 16px; color: var(--muted); }
+.stat > div { display: flex; flex-direction: column; flex: none; }
+.spark { flex: 1; min-width: 0; height: 44px; }
+.spark rect { fill: var(--accent); opacity: .45; }
+.spark rect.today { opacity: 1; }
+.spark rect:hover { opacity: .8; }
 .stat .num { font-size: 26px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
 
 .toolbar { display: flex; gap: 16px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }

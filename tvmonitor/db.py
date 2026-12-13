@@ -3,7 +3,7 @@ import os
 import secrets
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 DEFAULT_SETTINGS = {
     "tvdb_api_key": "",
@@ -85,6 +85,13 @@ CREATE TABLE IF NOT EXISTS unmatched_folders (
 CREATE TABLE IF NOT EXISTS dismissed_folders (
     name         TEXT PRIMARY KEY,
     dismissed_at TEXT
+);
+-- One row per day: the headline counts, for the history charts on the Missing page.
+CREATE TABLE IF NOT EXISTS daily_stats (
+    day     TEXT PRIMARY KEY,
+    missing INTEGER NOT NULL,
+    queued  INTEGER NOT NULL,
+    shows   INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS scan_runs (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -196,6 +203,64 @@ class Database:
         run = self.last_run()
         failed = run["message"] if run and run["status"] == "failed" else None
         return {"unmatched": unmatched, "errors": errors, "offline": offline, "scan_failed": failed}
+
+    # -- daily history ----------------------------------------------------
+
+    VISIBLE_MISSING = (
+        "FROM missing_episodes m JOIN shows s ON s.tvdb_id = m.tvdb_id "
+        "LEFT JOIN retrieval_flags f ON f.episode_id = m.episode_id "
+        "WHERE s.ignored = 0 AND s.present = 1"
+    )
+
+    def record_stats(self):
+        """Store today's counts (overwriting earlier ones from today)."""
+        with self.tx() as conn:
+            if not conn.execute("SELECT 1 FROM daily_stats LIMIT 1").fetchone():
+                self._backfill_stats(conn)
+            row = conn.execute(
+                "SELECT COUNT(*), COUNT(f.episode_id), COUNT(DISTINCT m.tvdb_id) " + self.VISIBLE_MISSING
+            ).fetchone()
+            conn.execute(
+                "INSERT INTO daily_stats(day, missing, queued, shows) VALUES(?, ?, ?, ?) "
+                "ON CONFLICT(day) DO UPDATE SET missing = excluded.missing, "
+                "queued = excluded.queued, shows = excluded.shows",
+                (date.today().isoformat(), row[0], row[1], row[2]),
+            )
+
+    def _backfill_stats(self, conn, days=30):
+        """First run only: estimate past days from detection/flag dates of what is
+        missing now, so the charts are not empty. Episodes found since then are unknown."""
+        if not conn.execute("SELECT 1 FROM scan_runs LIMIT 1").fetchone():
+            return
+        today = date.today()
+        for back in range(days - 1, 0, -1):
+            day = (today - timedelta(days=back)).isoformat()
+            end = day + "T99"
+            row = conn.execute(
+                "SELECT COUNT(*), COUNT(CASE WHEN f.flagged_at <= ? THEN 1 END), "
+                "COUNT(DISTINCT m.tvdb_id) " + self.VISIBLE_MISSING + " AND m.first_detected <= ?",
+                (end, end),
+            ).fetchone()
+            if row[0]:
+                conn.execute("INSERT OR IGNORE INTO daily_stats(day, missing, queued, shows) "
+                             "VALUES(?, ?, ?, ?)", (day, row[0], row[1], row[2]))
+
+    def stats_history(self, days=30):
+        """Counts for each of the last `days` days, oldest first. A day with no
+        record repeats the day before; days before the first record are None."""
+        today = date.today()
+        start = today - timedelta(days=days - 1)
+        rows = {r["day"]: r for r in self.query(
+            "SELECT * FROM daily_stats WHERE day >= ? ORDER BY day", (start.isoformat(),))}
+        prev = self.query_one("SELECT * FROM daily_stats WHERE day < ? ORDER BY day DESC LIMIT 1",
+                              (start.isoformat(),))
+        out = []
+        for i in range(days):
+            day = (start + timedelta(days=i)).isoformat()
+            prev = rows.get(day, prev)
+            out.append({"day": day, **({k: prev[k] for k in ("missing", "queued", "shows")}
+                                       if prev else {"missing": None, "queued": None, "shows": None})})
+        return out
 
     # -- scan runs ----------------------------------------------------------
 

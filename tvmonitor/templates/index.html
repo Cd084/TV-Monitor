@@ -1,5 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Missing episodes{% endblock %}
+{% macro spark(key, label) %}
+  {%- set vals = history|map(attribute=key)|select('number')|list -%}
+  {%- set hi = vals|max if vals else 0 -%}
+  {%- set lo = [(vals|min) - (hi - vals|min) * 0.3, 0]|max if vals and hi > vals|min else 0 -%}
+  {%- set span = [hi - lo, 1]|max -%}
+  <svg class="spark" viewBox="0 0 {{ history|length * 4 }} 40" preserveAspectRatio="none"
+       role="img" aria-label="{{ label }}, last {{ history|length }} days">
+    {%- for d in history %}{% if d[key] is not none %}
+    {%- set h = [(d[key] - lo) / span * 36 + 2 if d[key] else 0.5, 0.5]|max %}
+    <rect x="{{ loop.index0 * 4 + 0.5 }}" y="{{ 40 - h }}" width="3" height="{{ h }}"
+          class="{{ 'today' if loop.last }}"><title>{{ d.day }}: {{ d[key] }} {{ label }}</title></rect>
+    {%- endif %}{% endfor %}
+  </svg>
+{%- endmacro %}
 {% block content %}
 {% if last_run and last_run.status in ('failed', 'warning') %}
   <div class="banner {{ last_run.status }}">
@@ -8,9 +22,9 @@
 {% endif %}
 
 <section class="summary">
-  <div class="stat"><span class="num" id="count-missing">{{ episodes|length }}</span><span>missing episodes</span></div>
-  <div class="stat"><span class="num" id="count-queued">{{ queued }}</span><span>set up for retrieval</span></div>
-  <div class="stat"><span class="num">{{ show_count }}</span><span>shows affected</span></div>
+  <div class="stat"><div><span class="num" id="count-missing">{{ episodes|length }}</span><span>missing episodes</span></div>{{ spark('missing', 'missing episodes') }}</div>
+  <div class="stat"><div><span class="num" id="count-queued">{{ queued }}</span><span>set up for retrieval</span></div>{{ spark('queued', 'set up for retrieval') }}</div>
+  <div class="stat"><div><span class="num">{{ show_count }}</span><span>shows affected</span></div>{{ spark('shows', 'shows affected') }}</div>
 </section>
 
 {% if not has_paths or not has_key %}
