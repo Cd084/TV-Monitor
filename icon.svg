@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <!-- TV Monitor: a TV of episode tiles with one missing -->
+  <rect width="108" height="108" rx="24" fill="#111418"/>
+  <path d="M42,22 L54,31 L66,22" fill="none" stroke="#9AA4B2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="18" y="31" width="72" height="50" rx="8" fill="#1E242C" stroke="#9AA4B2" stroke-width="3"/>
+  <g fill="#4F8CFF">
+    <rect x="26" y="39" width="15" height="12" rx="2"/><rect x="46.5" y="39" width="15" height="12" rx="2"/><rect x="67" y="39" width="15" height="12" rx="2"/>
+    <rect x="26" y="57" width="15" height="12" rx="2"/><rect x="67" y="57" width="15" height="12" rx="2"/>
+  </g>
+  <rect x="47.5" y="58" width="13" height="10" rx="2" fill="none" stroke="#F5A524" stroke-width="2" stroke-dasharray="3 2"/>
+  <path d="M40,88 H68" stroke="#9AA4B2" stroke-width="3" stroke-linecap="round"/>
+</svg>
